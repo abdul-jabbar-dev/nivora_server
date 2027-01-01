@@ -231,6 +231,7 @@ model ProductRequest {
 model Billboard {
   id        String   @id @default(uuid())
   title     String
+  subtitle  String?
   imageUrl  String
   link      String
   isActive  Boolean  @default(true)

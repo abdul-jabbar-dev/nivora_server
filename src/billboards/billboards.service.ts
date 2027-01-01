@@ -28,13 +28,13 @@ export class BillboardsService {
     return billboard;
   }
 
-  async create(data: { title: string; imageUrl: string; link: string; isActive?: boolean; order?: number }) {
+  async create(data: { title: string; subtitle?: string; imageUrl: string; link: string; isActive?: boolean; order?: number }) {
     return this.prisma.billboard.create({
       data,
     });
   }
 
-  async update(id: string, data: { title?: string; imageUrl?: string; link?: string; isActive?: boolean; order?: number }) {
+  async update(id: string, data: { title?: string; subtitle?: string; imageUrl?: string; link?: string; isActive?: boolean; order?: number }) {
     return this.prisma.billboard.update({
       where: { id },
       data,

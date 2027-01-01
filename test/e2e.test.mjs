@@ -358,3 +358,10 @@ test('offer: it must be a real discount, and a new one is not born expired', asy
   assert.equal(await shown(), 350);
   assert.equal((await patch({ price: 300 })).status, 400, 'price may not drop to or below the offer');
 });
+
+test('banner: the line under its title is kept and shown', async () => {
+  const made = await raw('POST', '/billboards', { title: 'Eid', subtitle: 'New lamps', imageUrl: 'x.png', link: '/shop' });
+  assert.equal(made.status, 201);
+  const list = await (await raw('GET', '/billboards', undefined, {})).json();
+  assert.equal(list.find((b) => b.title === 'Eid').subtitle, 'New lamps');
+});
