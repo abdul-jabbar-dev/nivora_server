@@ -12,7 +12,7 @@ export class BillboardsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
   @Post()
-  create(@Body() createBillboardDto: { title: string; imageUrl: string; link: string; isActive?: boolean; order?: number }) {
+  create(@Body() createBillboardDto: { title: string; subtitle?: string; imageUrl: string; link: string; isActive?: boolean; order?: number }) {
     return this.billboardsService.create(createBillboardDto);
   }
 
@@ -36,7 +36,7 @@ export class BillboardsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
   @Patch(':id')
-  update(@Param('id') id: string, @Body() updateBillboardDto: { title?: string; imageUrl?: string; link?: string; isActive?: boolean; order?: number }) {
+  update(@Param('id') id: string, @Body() updateBillboardDto: { title?: string; subtitle?: string; imageUrl?: string; link?: string; isActive?: boolean; order?: number }) {
     return this.billboardsService.update(id, updateBillboardDto);
   }
 

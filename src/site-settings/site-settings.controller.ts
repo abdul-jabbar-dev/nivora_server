@@ -5,14 +5,20 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { Role } from '@prisma/client';
+import { WhatsappConfigService } from '../whatsapp/whatsapp-config.service.js';
 
 @Controller('site-settings')
 export class SiteSettingsController {
-  constructor(private readonly siteSettingsService: SiteSettingsService) {}
+  constructor(
+    private readonly siteSettingsService: SiteSettingsService,
+    private readonly whatsappConfig: WhatsappConfigService,
+  ) {}
 
   @Get()
   async getSettings() {
-    return this.siteSettingsService.getSettings();
+    // The shop needs to know whether orders reach WhatsApp by themselves; only yes or no, never the keys.
+    const settings = await this.siteSettingsService.getSettings();
+    return { ...settings, whatsappApi: !!(await this.whatsappConfig.active()) };
   }
 
   @Patch()

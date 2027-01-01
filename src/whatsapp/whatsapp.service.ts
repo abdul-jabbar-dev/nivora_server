@@ -21,6 +21,7 @@ export class WhatsappService {
     const adminNumber = keys.adminNumber.replace(/[^0-9]/g, '');
 
     const customerName =
+      order.customerName ||
       [order.user?.firstName, order.user?.lastName].filter(Boolean).join(' ') ||
       order.phoneNumber ||
       'Customer';
@@ -58,15 +59,16 @@ export class WhatsappService {
           ? order.items
             .map((item: any, idx: number) => {
               const name = item.product?.name || `Item ${idx + 1}`;
-              return `• ${name} x ${item.quantity} - ৳${item.price * item.quantity}`;
+              const option = item.variant ? ` (${item.variant})` : '';
+              return `• ${name}${option} x ${item.quantity} - ৳${item.price * item.quantity}`;
             })
             .join('\n')
           : '• Order items recorded in dashboard';
 
       const shippingLabel =
         order.shippingMethod === 'sameday'
-          ? 'Same Day Delivery'
-          : 'Standard Delivery';
+          ? 'Inside Dhaka (৳70)'
+          : 'Outside Dhaka (৳120)';
 
       const paymentInfo = [
         order.paymentMethod || 'Cash on Delivery',

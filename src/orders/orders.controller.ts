@@ -1,17 +1,21 @@
 import { Controller, Get, Post, Patch, Delete, Body, Param, Query, UseGuards, Req } from '@nestjs/common';
 import { OrdersService } from './orders.service';
+import { int } from '../common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
+import { OptionalAuthGuard } from '../auth/optional-auth.guard';
+import { GuestLimitGuard } from '../auth/guest-limit.guard';
 
 @Controller('orders')
 export class OrdersController {
   constructor(private readonly ordersService: OrdersService) {}
 
+  // No login needed to order: the shop calls to confirm.
   @Post()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(OptionalAuthGuard, GuestLimitGuard)
   create(@Req() req: any, @Body() createOrderDto: any) {
-    const userId = req.user.id || req.user.sub;
+    const userId = req.user?.id ?? null;
     return this.ordersService.create(userId, createOrderDto);
   }
 
@@ -27,8 +31,8 @@ export class OrdersController {
     const userId = req.user.id || req.user.sub;
     return this.ordersService.findAllForUser(
       userId,
-      page ? parseInt(page) : 1,
-      limit ? parseInt(limit) : 10,
+      int(page, 1),
+      int(limit, 10, 200),
       status,
       search
     );
@@ -46,8 +50,8 @@ export class OrdersController {
   @Roles('ADMIN')
   getAllAdminOrders(@Query('page') page?: string, @Query('limit') limit?: string, @Query('status') status?: string) {
     return this.ordersService.getAllAdminOrders(
-      page ? parseInt(page) : 1,
-      limit ? parseInt(limit) : 20,
+      int(page, 1),
+      int(limit, 20, 200),
       status
     );
   }

@@ -13,6 +13,7 @@ export const ENV = {
   STORAGE_PROVIDER: process.env.STORAGE_PROVIDER || 's3',
   BACKEND_URL: process.env.BACKEND_URL || 'http://localhost:3005',
   SUPABASE_BUCKET: process.env.SUPABASE_BUCKET || 'products',
-  ADMIN_EMAIL: process.env.ADMIN_EMAIL || 'admin@gmail.com',
-  ADMIN_SECRET: process.env.ADMIN_SECRET || 'admin_secret_12345',
+  ADMIN_EMAIL: process.env.ADMIN_EMAIL || '',
+  // No default: a secret that is written in the code is not a secret.
+  ADMIN_SECRET: process.env.ADMIN_SECRET || '',
 };

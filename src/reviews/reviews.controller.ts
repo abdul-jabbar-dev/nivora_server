@@ -1,5 +1,6 @@
 import { Controller, Get, Post, Patch, Delete, Param, Body, Query, UseGuards, Req } from '@nestjs/common';
 import { ReviewsService } from './reviews.service';
+import { int } from '../common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -17,8 +18,8 @@ export class ReviewsController {
     @Query('rating') rating?: string
   ) {
     return this.reviewsService.getAllReviews(
-      page ? parseInt(page) : 1,
-      limit ? parseInt(limit) : 20,
+      int(page, 1),
+      int(limit, 20, 200),
       rating ? parseInt(rating) : undefined
     );
   }
@@ -42,8 +43,8 @@ export class ReviewsController {
   ) {
     return this.reviewsService.getProductReviews(
       productId,
-      page ? parseInt(page) : 1,
-      limit ? parseInt(limit) : 10,
+      int(page, 1),
+      int(limit, 10, 200),
       rating ? parseInt(rating) : undefined
     );
   }

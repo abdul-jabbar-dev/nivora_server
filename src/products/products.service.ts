@@ -1,5 +1,9 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+
+import { checkPrices } from './price-rules';
+
+const VISIBLE = { visibleStatus: { not: 'not show' } };
 
 @Injectable()
 export class ProductsService {
@@ -15,10 +19,11 @@ export class ProductsService {
     minPrice?: number;
     maxPrice?: number;
     minRating?: number;
+    includeHidden?: boolean;
   }) {
     const { category, sort, filter, page = 1, limit = 8, q, minPrice, maxPrice, minRating } = params;
     
-    let where: any = {};
+    let where: any = params.includeHidden ? {} : { ...VISIBLE };
     if (category && category !== 'all') {
       const cat = await this.prisma.category.findUnique({
         where: { slug: category },
@@ -86,6 +91,7 @@ export class ProductsService {
       where.isNew = true;
     } else if (filter === 'discount') {
       where.offerPrice = { not: null, gt: 0 };
+      where.AND = [...(where.AND || []), { OR: [{ discountExpiryDate: null }, { discountExpiryDate: { gt: new Date() } }] }];
     } else if (filter === 'upcoming') {
       where.status = 'upcoming';
     }
@@ -142,26 +148,27 @@ export class ProductsService {
 
   async getTrending() {
     return this.prisma.product.findMany({
-      where: { isTrending: true },
+      where: { isTrending: true, ...VISIBLE },
       include: { category: true },
     });
   }
 
   async getRelated(categoryId: string, limit = 4) {
     return this.prisma.product.findMany({
-      where: { categoryId },
+      where: { categoryId, ...VISIBLE },
       take: limit,
       include: { category: true },
     });
   }
 
-  async findOne(identifier: string) {
+  async findOne(identifier: string, includeHidden = false) {
     const product = await this.prisma.product.findFirst({
       where: {
         OR: [
           { slug: identifier },
           { id: identifier }
-        ]
+        ],
+        ...(includeHidden ? {} : VISIBLE),
       },
       include: { category: true },
     });
@@ -204,8 +211,10 @@ export class ProductsService {
 
     const recentPurchases = orderItems.map(item => ({
       id: item.id,
-      buyerName: item.order.user.firstName ? `${item.order.user.firstName} ${item.order.user.lastName || ''}`.trim() : item.order.user.email,
-      buyerEmail: item.order.user.email,
+      buyerName: item.order.customerName
+        || [item.order.user?.firstName, item.order.user?.lastName].filter(Boolean).join(' ')
+        || item.order.user?.email || 'Guest',
+      buyerEmail: item.order.user?.email || item.order.phoneNumber,
       quantity: item.quantity,
       amount: item.quantity * item.price,
       date: item.order.createdAt,
@@ -223,6 +232,10 @@ export class ProductsService {
   }
 
   async create(data: any) {
+    if (!data?.name || !data?.slug || data?.price === undefined) {
+      throw new BadRequestException('Name, slug and price are required');
+    }
+    checkPrices(data);
     return this.prisma.product.create({
       data,
     });
@@ -269,6 +282,9 @@ export class ProductsService {
     if ('categoryId' in sanitizedData && (!sanitizedData.categoryId || sanitizedData.categoryId === '')) {
       sanitizedData.categoryId = null;
     }
+    const saved = await this.prisma.product.findUnique({ where: { id } });
+    if (!saved) throw new NotFoundException('Product not found');
+    checkPrices(sanitizedData, saved);
     return this.prisma.product.update({
       where: { id },
       data: sanitizedData,
@@ -279,12 +295,16 @@ export class ProductsService {
     const product = await this.prisma.product.findUnique({ where: { id } });
     if (!product) throw new NotFoundException('Product not found');
 
+    // Deleting it would remove lines from past orders and change the accounts.
+    if (await this.prisma.orderItem.count({ where: { productId: id } })) {
+      throw new BadRequestException('This product has orders. Set it to "Not Show" instead of deleting it.');
+    }
+
     return this.prisma.$transaction(async (tx) => {
       await tx.watchlist.deleteMany({ where: { productId: id } });
       await tx.cartItem.deleteMany({ where: { productId: id } });
       await tx.review.deleteMany({ where: { productId: id } });
       await tx.productInteraction.deleteMany({ where: { productId: id } });
-      await tx.orderItem.deleteMany({ where: { productId: id } });
       return tx.product.delete({ where: { id } });
     });
   }

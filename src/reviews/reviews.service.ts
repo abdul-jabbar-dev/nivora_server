@@ -146,7 +146,7 @@ export class ReviewsService {
     userId: string,
     data: { productId: string; rating: number; message?: string; media?: string[] }
   ) {
-    if (!data.rating || data.rating < 1 || data.rating > 5) {
+    if (!(Number(data.rating) >= 1 && Number(data.rating) <= 5)) {
       throw new BadRequestException('Rating must be between 1 and 5 stars.');
     }
 
@@ -167,6 +167,10 @@ export class ReviewsService {
       throw new BadRequestException('You can only review products you have purchased.');
     }
 
+    const media = (Array.isArray(data.media) ? data.media : [])
+      .filter((url) => typeof url === 'string' && /^https?:\/\//.test(url))
+      .slice(0, 10);
+
     const review = await this.prisma.review.upsert({
       where: {
         userId_productId: {
@@ -179,12 +183,12 @@ export class ReviewsService {
         productId: data.productId,
         rating: Math.round(data.rating),
         message: data.message?.trim() || null,
-        media: data.media || []
+        media
       },
       update: {
         rating: Math.round(data.rating),
         message: data.message?.trim() || null,
-        media: data.media || [],
+        media,
         updatedAt: new Date()
       }
     });

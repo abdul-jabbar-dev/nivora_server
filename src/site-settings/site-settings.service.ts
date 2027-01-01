@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma, SiteSetting } from '@prisma/client';
 
@@ -22,6 +22,7 @@ export class SiteSettingsService {
     // Convert freeShippingThreshold to number if it's passed as a string
     if (data.freeShippingThreshold !== undefined && data.freeShippingThreshold !== null) {
       data.freeShippingThreshold = Number(data.freeShippingThreshold);
+      if (!(data.freeShippingThreshold >= 0)) throw new BadRequestException('Free delivery amount must be 0 or more');
     }
 
     return this.prisma.siteSetting.update({

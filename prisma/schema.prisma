@@ -50,6 +50,7 @@ model Product {
   originalPrice Float?
   imageUrl      String
   images        String[]
+  videoUrl      String?
   brand         String?
   rating        Float    @default(0)
   reviewCount   Int      @default(0)
@@ -97,7 +98,8 @@ model Category {
 
 model Order {
   id        String      @id @default(uuid())
-  userId    String
+  userId    String?
+  customerName String?
   status    OrderStatus @default(PENDING)
   total     Float
   createdAt DateTime    @default(now())
@@ -116,7 +118,7 @@ model Order {
   bkashNumber    String?
   trxId          String?
 
-  user          User                 @relation(fields: [userId], references: [id])
+  user          User?                @relation(fields: [userId], references: [id])
   items         OrderItem[]
   statusHistory OrderStatusHistory[]
 }
@@ -135,6 +137,7 @@ model OrderItem {
   productId String
   quantity  Int
   price     Float
+  variant   String?
   
   order     Order   @relation(fields: [orderId], references: [id])
   product   Product @relation(fields: [productId], references: [id])
@@ -228,6 +231,7 @@ model ProductRequest {
 model Billboard {
   id        String   @id @default(uuid())
   title     String
+  subtitle  String?
   imageUrl  String
   link      String
   isActive  Boolean  @default(true)
@@ -277,4 +281,10 @@ model WhatsappConfig {
   adminNumber       String?
   templateName      String?
   updatedAt         DateTime @updatedAt
+}
+
+model NewsletterSubscriber {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  createdAt DateTime @default(now())
 }

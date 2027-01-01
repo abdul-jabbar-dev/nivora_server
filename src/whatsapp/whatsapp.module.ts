@@ -8,6 +8,6 @@ import { WhatsappWebhookService } from './whatsapp-webhook.service.js';
 @Module({
   controllers: [WhatsappWebhookController, WhatsappConfigController],
   providers: [WhatsappService, WhatsappWebhookService, WhatsappConfigService],
-  exports: [WhatsappService, WhatsappWebhookService],
+  exports: [WhatsappService, WhatsappWebhookService, WhatsappConfigService],
 })
 export class WhatsappModule {}

@@ -1,5 +1,6 @@
 import { Controller, Get, Post, Patch, Delete, Body, Param, Query, UseGuards, Request } from '@nestjs/common';
 import { ProductsService } from './products.service';
+import { int, optionalNumber } from '../common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -24,12 +25,12 @@ export class ProductsController {
       category, 
       sort, 
       filter, 
-      page: page ? Number(page) : undefined, 
-      limit: limit ? Number(limit) : undefined,
+      page: int(page, 1),
+      limit: int(limit, 8, 200),
       q,
-      minPrice: minPrice ? Number(minPrice) : undefined,
-      maxPrice: maxPrice ? Number(maxPrice) : undefined,
-      minRating: minRating ? Number(minRating) : undefined,
+      minPrice: optionalNumber(minPrice),
+      maxPrice: optionalNumber(maxPrice),
+      minRating: optionalNumber(minRating),
     });
   }
 
@@ -45,7 +46,26 @@ export class ProductsController {
 
   @Get('related/:categoryId')
   getRelated(@Param('categoryId') categoryId: string, @Query('limit') limit?: string) {
-    return this.productsService.getRelated(categoryId, limit ? parseInt(limit, 10) : 4);
+    return this.productsService.getRelated(categoryId, int(limit, 4, 50));
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Get('admin/list')
+  findAllForAdmin(@Query('filter') filter?: string, @Query('page') page?: string, @Query('limit') limit?: string) {
+    return this.productsService.findAll({
+      filter,
+      page: int(page, 1),
+      limit: int(limit, 8, 200),
+      includeHidden: true,
+    });
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Get('admin/:id')
+  findOneForAdmin(@Param('id') id: string) {
+    return this.productsService.findOne(id, true);
   }
 
   @Get(':slug')
