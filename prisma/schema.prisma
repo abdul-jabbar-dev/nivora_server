@@ -97,7 +97,8 @@ model Category {
 
 model Order {
   id        String      @id @default(uuid())
-  userId    String
+  userId    String?
+  customerName String?
   status    OrderStatus @default(PENDING)
   total     Float
   createdAt DateTime    @default(now())
@@ -116,7 +117,7 @@ model Order {
   bkashNumber    String?
   trxId          String?
 
-  user          User                 @relation(fields: [userId], references: [id])
+  user          User?                @relation(fields: [userId], references: [id])
   items         OrderItem[]
   statusHistory OrderStatusHistory[]
 }

@@ -209,8 +209,10 @@ export class ProductsService {
 
     const recentPurchases = orderItems.map(item => ({
       id: item.id,
-      buyerName: item.order.user.firstName ? `${item.order.user.firstName} ${item.order.user.lastName || ''}`.trim() : item.order.user.email,
-      buyerEmail: item.order.user.email,
+      buyerName: item.order.customerName
+        || [item.order.user?.firstName, item.order.user?.lastName].filter(Boolean).join(' ')
+        || item.order.user?.email || 'Guest',
+      buyerEmail: item.order.user?.email || item.order.phoneNumber,
       quantity: item.quantity,
       amount: item.quantity * item.price,
       date: item.order.createdAt,

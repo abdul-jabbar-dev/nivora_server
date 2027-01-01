@@ -3,15 +3,18 @@ import { OrdersService } from './orders.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
+import { OptionalAuthGuard } from '../auth/optional-auth.guard';
+import { GuestLimitGuard } from '../auth/guest-limit.guard';
 
 @Controller('orders')
 export class OrdersController {
   constructor(private readonly ordersService: OrdersService) {}
 
+  // No login needed to order: the shop calls to confirm.
   @Post()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(OptionalAuthGuard, GuestLimitGuard)
   create(@Req() req: any, @Body() createOrderDto: any) {
-    const userId = req.user.id || req.user.sub;
+    const userId = req.user?.id ?? null;
     return this.ordersService.create(userId, createOrderDto);
   }
 

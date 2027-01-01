@@ -25,6 +25,8 @@ async function bootstrap() {
       'http://localhost:3000',
       'http://localhost:3001',
       'http://localhost:3005',
+      // The shop's own address, e.g. https://example.com (comma separated).
+      ...(process.env.WEB_ORIGIN?.split(',').map((o) => o.trim()) || []),
     ],
     credentials: true,
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',

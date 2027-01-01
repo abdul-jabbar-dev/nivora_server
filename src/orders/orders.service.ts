@@ -12,7 +12,7 @@ export class OrdersService {
     private whatsappService: WhatsappService,
   ) {}
 
-  async create(userId: string, body: any) {
+  async create(userId: string | null, body: any) {
     const { items, details } = readOrder(body);
     const order = await this.prisma.$transaction(async (tx) => {
       const wanted = new Map<string, number>();
@@ -57,7 +57,7 @@ export class OrdersService {
       });
 
       // Clear the user's cart
-      const cart = await tx.cart.findUnique({ where: { userId } });
+      const cart = userId ? await tx.cart.findUnique({ where: { userId } }) : null;
       if (cart) await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
 
       return createdOrder;

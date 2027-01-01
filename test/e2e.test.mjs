@@ -57,7 +57,7 @@ async function makeProduct(extra = {}) {
 }
 
 const orderBody = (items, extra = {}) => ({
-  items, address: 'Road 1', city: 'Dhaka', phoneNumber: '01700000000',
+  items, customerName: 'Rahim', address: 'Road 1', phoneNumber: '01700000000',
   paymentMethod: 'cod', shippingMethod: 'nationwide', ...extra,
 });
 const stockOf = async (id) => (await call('GET', `/products/admin/${id}`, { headers: ADMIN })).body.stock;
@@ -149,7 +149,7 @@ test('orders: the server sets the price, shipping and variant', async () => {
     headers, body: orderBody([{ productId: p.id, quantity: 2, variant: 'Color: Red, Size: M', price: 1 }], { total: 1 }),
   });
   assert.equal(res.status, 201, JSON.stringify(res.body));
-  assert.equal(res.body.total, 330);
+  assert.equal(res.body.total, 320);
   assert.equal(res.body.items[0].variant, 'Color: Red, Size: M');
   assert.equal(res.body.items[0].product.sourceInfo, undefined);
 });
@@ -266,5 +266,37 @@ test('discounts: an expired offer is over', async () => {
   const list = JSON.stringify((await call('GET', '/products?filter=discount&limit=100')).body);
   assert.ok(list.includes(live.id) && !list.includes(old.id));
   const res = await call('POST', '/orders', { headers: userToken().headers, body: orderBody([{ productId: old.id, quantity: 1 }]) });
-  assert.equal(res.body.total, 230);
+  assert.equal(res.body.total, 220);
+});
+
+test('orders: a guest can order, and the admin sees who it was', async () => {
+  const p = await makeProduct();
+  const res = await call('POST', '/orders', {
+    body: orderBody([{ productId: p.id, quantity: 1 }], { phoneNumber: '০১৭২৩-৫০২৭৪০', shippingMethod: 'sameday', paymentMethod: undefined }),
+  });
+  assert.equal(res.status, 201, JSON.stringify(res.body));
+  assert.equal(res.body.userId, null);
+  assert.equal(res.body.total, 170);
+  assert.equal(res.body.phoneNumber, '01723502740');
+  assert.equal(res.body.paymentMethod, 'cod');
+  const admin = await call('GET', `/orders/admin/${res.body.id}`, { headers: ADMIN });
+  assert.equal(admin.body.customerName, 'Rahim');
+  assert.equal((await call('GET', `/products/${p.id}/analytics`, { headers: ADMIN })).body.recentPurchases[0].buyerName, 'Rahim');
+  assert.equal((await call('GET', `/orders/${res.body.id}`)).status, 401);
+});
+
+test('orders: name and a Bangladeshi mobile number are required', async () => {
+  const p = await makeProduct();
+  const items = [{ productId: p.id, quantity: 1 }];
+  const { headers } = userToken();
+  for (const extra of [{ customerName: '' }, { phoneNumber: '12345' }, { address: ' ' }]) {
+    assert.equal((await call('POST', '/orders', { headers, body: orderBody(items, extra) })).status, 400, JSON.stringify(extra));
+  }
+});
+
+test('orders: one visitor cannot flood the shop', async () => {
+  const p = await makeProduct();
+  let last;
+  for (let i = 0; i < 12; i++) last = await call('POST', '/orders', { body: orderBody([{ productId: p.id, quantity: 1 }]) });
+  assert.equal(last.status, 429);
 });

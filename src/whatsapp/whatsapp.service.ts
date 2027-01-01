@@ -23,6 +23,7 @@ export class WhatsappService {
     }
 
     const customerName =
+      order.customerName ||
       [order.user?.firstName, order.user?.lastName].filter(Boolean).join(' ') ||
       order.phoneNumber ||
       'Customer';
@@ -68,8 +69,8 @@ export class WhatsappService {
 
       const shippingLabel =
         order.shippingMethod === 'sameday'
-          ? 'Same Day Delivery'
-          : 'Standard Delivery';
+          ? 'Inside Dhaka (৳70)'
+          : 'Outside Dhaka (৳120)';
 
       const paymentInfo = [
         order.paymentMethod || 'Cash on Delivery',
