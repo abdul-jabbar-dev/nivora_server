@@ -1,7 +1,7 @@
 import {
-  Controller, Post, UseInterceptors, UploadedFiles, BadRequestException, ForbiddenException, Body, UseGuards, Req,
+  Controller, Post, UseInterceptors, UploadedFiles, UploadedFile, BadRequestException, ForbiddenException, Body, UseGuards, Req,
 } from '@nestjs/common';
-import { FilesInterceptor } from '@nestjs/platform-express';
+import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { UploadService } from './upload.service';
 import { OptionalAuthGuard } from '../auth/optional-auth.guard';
 import { GuestLimitGuard } from '../auth/guest-limit.guard';
@@ -20,6 +20,8 @@ const FOLDERS: Record<string, 'guest' | 'user' | 'admin'> = {
 const EXTENSIONS: Record<string, string> = {
   'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif',
 };
+
+const VIDEOS: Record<string, string> = { 'video/mp4': 'mp4', 'video/webm': 'webm' };
 
 @Controller('upload')
 export class UploadController {
@@ -44,6 +46,19 @@ export class UploadController {
       return { ...file, originalname: `${base}.${ext}` };
     });
     return { urls: await this.uploadService.uploadFiles(safe, folder!) };
+  }
+
+  // Apart from the pictures: larger, one at a time, and only for the admin.
+  @Post('video')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 50 * 1024 * 1024 } }))
+  async uploadVideo(@UploadedFile() file: any) {
+    const ext = VIDEOS[file?.mimetype];
+    if (!ext) throw new BadRequestException('Only MP4 or WEBM videos are allowed');
+    const base = String(file.originalname || 'video').replace(/\.[^.]*$/, '').slice(0, 60);
+    const [url] = await this.uploadService.uploadFiles([{ ...file, originalname: `${base}.${ext}` }], 'product');
+    return { url };
   }
 
   @Post('cleanup-temp')

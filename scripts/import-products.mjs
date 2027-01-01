@@ -4,10 +4,21 @@
 //   node scripts/import-products.mjs --yes    adds it
 import { PrismaClient } from '@prisma/client';
 import { readFileSync } from 'node:fs';
+import { toHtml } from './rich-text.mjs';
 
 // The old page did not count stock: check and correct it in the admin panel.
 const STOCK = 20;
 const products = JSON.parse(readFileSync(new URL('../data/nityayon-products.json', import.meta.url)));
+const SPEC = /^[^\p{L}\p{N}]*(ব্যাটারি|চার্জিং|পোর্ট|ইনপুট|সাইজ|ওজন|বডি|পাওয়ার|ফুল চার্জ|ফুল চার্জ হতে সময়|ব্যাকআপ)\s*:\s*(.{2,60})$/u;
+export function specifications(text) {
+  const found = new Map();
+  for (const line of text.split('\n')) {
+    const match = line.trim().match(SPEC);
+    if (match && !found.has(match[1])) found.set(match[1], match[2].replace(/।$/, ''));
+  }
+  return [...found].map(([key, value]) => ({ key, value }));
+}
+
 const write = process.argv.includes('--yes');
 const prisma = new PrismaClient();
 
@@ -26,6 +37,10 @@ for (const { category, colors, images, ...product } of products) {
   await prisma.product.create({
     data: {
       ...product,
+      description: toHtml(product.description),
+      specifications: specifications(product.description),
+      // One good point per card: some were written as one long paragraph.
+      features: product.features.flatMap((f) => f.split(/(?<=।)\s+/)),
       categoryId: await categoryId(category),
       imageUrl: images[0],
       images,

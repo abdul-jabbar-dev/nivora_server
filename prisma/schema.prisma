@@ -50,6 +50,7 @@ model Product {
   originalPrice Float?
   imageUrl      String
   images        String[]
+  videoUrl      String?
   brand         String?
   rating        Float    @default(0)
   reviewCount   Int      @default(0)

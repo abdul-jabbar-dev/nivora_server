@@ -300,3 +300,23 @@ test('orders: one visitor cannot flood the shop', async () => {
   for (let i = 0; i < 12; i++) last = await call('POST', '/orders', { body: orderBody([{ productId: p.id, quantity: 1 }]) });
   assert.equal(last.status, 429);
 });
+
+test('upload: only the admin may send a product video', async () => {
+  const send = (headers, type, name) => {
+    const form = new FormData();
+    form.append('file', new Blob([new Uint8Array(64)], { type }), name);
+    return fetch(`${BASE}/upload/video`, { method: 'POST', headers, body: form });
+  };
+  assert.equal((await send({}, 'video/mp4', 'a.mp4')).status, 401);
+  assert.equal((await send(userToken().headers, 'video/mp4', 'a.mp4')).status, 403);
+  assert.equal((await send(ADMIN, 'text/html', 'a.mp4')).status, 400);
+  const ok = await send(ADMIN, 'video/mp4', 'a.html');
+  assert.equal(ok.status, 201);
+  assert.match((await ok.json()).url, /\.mp4$/);
+});
+
+test('import: a bullet stays in its list, a lone section title is a heading', async () => {
+  const { toHtml } = await import('../scripts/rich-text.mjs');
+  assert.equal(toHtml('✨ প্রধান বৈশিষ্ট্য\n\n- এক\n- দুই'), '<h3>✨ প্রধান বৈশিষ্ট্য</h3><ul><li>এক</li><li>দুই</li></ul>');
+  assert.equal(toHtml('একটি বাক্য।'), '<p>একটি বাক্য।</p>');
+});

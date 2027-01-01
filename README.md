@@ -17,3 +17,5 @@
 - `WHATSAPP_ADMIN_NUMBER=8801723502740`: new orders are sent here by the WhatsApp Cloud API (needs `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`).
 - `WEB_ORIGIN`: the web shop's address, or the browser cannot order.
 - After `npx prisma db push`, add the products once: `node scripts/import-products.mjs` (look), then with `--yes`. Then correct the stock in the admin panel (it starts at 20).
+
+Products may have several photos and one video (`videoUrl`: a YouTube link, or a file sent by the admin to `POST /upload/video`, MP4/WEBM, 50MB). After pulling, run `npx prisma db push` before starting the API.
