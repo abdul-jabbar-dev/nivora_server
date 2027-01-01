@@ -12,3 +12,8 @@
     npm test
     TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/nivora_test npm run test:e2e   # local database only, it is wiped
 
+
+## Nityayon shop
+- `WHATSAPP_ADMIN_NUMBER=8801723502740`: new orders are sent here by the WhatsApp Cloud API (needs `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`).
+- `WEB_ORIGIN`: the web shop's address, or the browser cannot order.
+- After `npx prisma db push`, add the products once: `node scripts/import-products.mjs` (look), then with `--yes`. Then correct the stock in the admin panel (it starts at 20).

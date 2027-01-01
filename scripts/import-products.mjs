@@ -14,7 +14,7 @@ const prisma = new PrismaClient();
 const categoryId = async (name) => {
   const slug = name.trim().replace(/\s+/g, '-');
   const found = await prisma.category.findFirst({ where: { OR: [{ name }, { slug }] } });
-  return (found ?? (await prisma.category.create({ data: { name, slug, showNav: true } }))).id;
+  return (found ?? (await prisma.category.create({ data: { name, slug } }))).id;
 };
 
 let added = 0;
@@ -30,6 +30,7 @@ for (const { category, colors, images, ...product } of products) {
       imageUrl: images[0],
       images,
       stock: STOCK,
+      isNew: true,
       variants: colors.length ? [{ type: 'রঙ', options: colors.map((name) => ({ name })) }] : [],
     },
   });
