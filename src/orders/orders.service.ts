@@ -75,6 +75,9 @@ export class OrdersService {
     const skip = (page - 1) * limit;
     
     const whereClause: any = { userId };
+    if (status && !Object.values(OrderStatus).includes(status.toUpperCase() as OrderStatus)) {
+      throw new BadRequestException('Unknown order status');
+    }
     
     if (status) {
       whereClause.status = status.toUpperCase();
@@ -121,6 +124,9 @@ export class OrdersService {
     const skip = (page - 1) * limit;
     
     const whereClause: any = {};
+    if (status && !Object.values(OrderStatus).includes(status.toUpperCase() as OrderStatus)) {
+      throw new BadRequestException('Unknown order status');
+    }
     if (status) {
       whereClause.status = status.toUpperCase();
     }

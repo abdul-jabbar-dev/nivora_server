@@ -146,7 +146,7 @@ export class ReviewsService {
     userId: string,
     data: { productId: string; rating: number; message?: string; media?: string[] }
   ) {
-    if (!data.rating || data.rating < 1 || data.rating > 5) {
+    if (!(Number(data.rating) >= 1 && Number(data.rating) <= 5)) {
       throw new BadRequestException('Rating must be between 1 and 5 stars.');
     }
 

@@ -1,6 +1,8 @@
 import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
+import { checkPrices } from './price-rules';
+
 const VISIBLE = { visibleStatus: { not: 'not show' } };
 
 @Injectable()
@@ -230,6 +232,10 @@ export class ProductsService {
   }
 
   async create(data: any) {
+    if (!data?.name || !data?.slug || data?.price === undefined) {
+      throw new BadRequestException('Name, slug and price are required');
+    }
+    checkPrices(data);
     return this.prisma.product.create({
       data,
     });
@@ -276,6 +282,9 @@ export class ProductsService {
     if ('categoryId' in sanitizedData && (!sanitizedData.categoryId || sanitizedData.categoryId === '')) {
       sanitizedData.categoryId = null;
     }
+    const saved = await this.prisma.product.findUnique({ where: { id } });
+    if (!saved) throw new NotFoundException('Product not found');
+    checkPrices(sanitizedData, saved);
     return this.prisma.product.update({
       where: { id },
       data: sanitizedData,

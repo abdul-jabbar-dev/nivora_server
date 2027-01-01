@@ -320,3 +320,41 @@ test('import: a bullet stays in its list, a lone section title is a heading', as
   assert.equal(toHtml('✨ প্রধান বৈশিষ্ট্য\n\n- এক\n- দুই'), '<h3>✨ প্রধান বৈশিষ্ট্য</h3><ul><li>এক</li><li>দুই</li></ul>');
   assert.equal(toHtml('একটি বাক্য।'), '<p>একটি বাক্য।</p>');
 });
+
+const raw = (method, path, body, headers = ADMIN) =>
+  fetch(BASE + path, { method, headers: { 'content-type': 'application/json', ...headers }, body: body && JSON.stringify(body) });
+
+test('bad input is answered with a reason, never a server error', async () => {
+  const cases = [
+    ['GET', '/products?page=-1', 200], ['GET', '/products?page=abc&limit=-5&minPrice=x&minRating=y', 200],
+    ['GET', '/orders/admin/all?page=abc', 200], ['GET', '/orders/admin/all?status=bogus', 400],
+    ['GET', '/reviews/admin/all?page=abc', 200], ['GET', '/users/admin/all?page=abc', 200],
+    ['POST', '/products', 400, {}], ['PATCH', '/products/nope', 404, { name: 'y' }],
+    ['POST', '/products/categories', 400, {}], ['PATCH', '/products/categories/nope', 404, { name: 'a' }],
+    ['POST', '/billboards', 400, {}], ['PATCH', '/billboards/nope', 404, { title: 'a' }],
+    ['PATCH', '/product-requests/nope/status', 404, { status: 'REVIEWED' }],
+    ['PATCH', '/site-settings', 400, { freeShippingThreshold: 'abc' }], ['PATCH', '/site-settings', 400, { freeShippingThreshold: -5 }],
+  ];
+  for (const [method, path, status, body] of cases) {
+    assert.equal((await raw(method, path, body)).status, status, `${method} ${path} ${JSON.stringify(body)}`);
+  }
+  await raw('POST', '/products/categories', { name: 'One', slug: 'one-slug' });
+  const twice = await raw('POST', '/products/categories', { name: 'Two', slug: 'one-slug' });
+  assert.equal(twice.status, 409);
+});
+
+test('offer: it must be a real discount, and a new one is not born expired', async () => {
+  const made = await (await raw('POST', '/products', { name: 'Offer lamp', slug: 'offer-lamp', price: 500, stock: 5, imageUrl: 'http://x.test/a.png' })).json();
+  const patch = (body) => raw('PATCH', `/products/${made.id}`, body);
+  for (const body of [{ offerPrice: -50 }, { offerPrice: 0 }, { offerPrice: 500 }, { offerPrice: 900 }, { price: -1 }, { stock: -3 }]) {
+    assert.equal((await patch(body)).status, 400, JSON.stringify(body));
+  }
+  const shown = async () => (await (await raw('GET', '/products/offer-lamp', undefined, {})).json()).offerPrice;
+  await patch({ offerPrice: 400, discountExpiryDate: new Date(Date.now() - 1000).toISOString() });
+  assert.equal(await shown(), null);
+  await patch({ offerPrice: 400 });
+  assert.equal(await shown(), null, 'saving the form again does not revive an old offer');
+  await patch({ offerPrice: 350 });
+  assert.equal(await shown(), 350);
+  assert.equal((await patch({ price: 300 })).status, 400, 'price may not drop to or below the offer');
+});

@@ -1,4 +1,5 @@
-import { NestFactory } from '@nestjs/core';
+import { NestFactory, HttpAdapterHost } from '@nestjs/core';
+import { DatabaseErrorFilter } from './common';
 import { AppModule } from './app.module.js';
 import * as express from 'express';
 import { join } from 'path';
@@ -6,6 +7,7 @@ import { ENV } from './env';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bodyParser: false });
+  app.useGlobalFilters(new DatabaseErrorFilter(app.get(HttpAdapterHost).httpAdapter));
   // Behind the host's proxy: take the visitor's address from it.
   app.getHttpAdapter().getInstance().set('trust proxy', 1);
 
