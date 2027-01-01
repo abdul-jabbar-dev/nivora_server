@@ -48,6 +48,25 @@ export class ProductsController {
     return this.productsService.getRelated(categoryId, limit ? parseInt(limit, 10) : 4);
   }
 
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Get('admin/list')
+  findAllForAdmin(@Query('filter') filter?: string, @Query('page') page?: string, @Query('limit') limit?: string) {
+    return this.productsService.findAll({
+      filter,
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
+      includeHidden: true,
+    });
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Get('admin/:id')
+  findOneForAdmin(@Param('id') id: string) {
+    return this.productsService.findOne(id, true);
+  }
+
   @Get(':slug')
   findOne(@Param('slug') slug: string) {
     return this.productsService.findOne(slug);

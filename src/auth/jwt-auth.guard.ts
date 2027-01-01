@@ -1,28 +1,16 @@
 import { Injectable, ExecutionContext } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import { ENV } from '../env';
+import { adminFromRequest } from './admin-secret';
 
 @Injectable()
 export class JwtAuthGuard extends AuthGuard('jwt') {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
-    const authHeader = request.headers['authorization'];
-    const adminSecret = request.headers['x-admin-secret'];
-    const expectedSecret = ENV.ADMIN_SECRET || 'admin_secret_12345';
-
-    if (
-      (adminSecret && adminSecret === expectedSecret) ||
-      (authHeader && authHeader === `Bearer ${expectedSecret}`)
-    ) {
-      request.user = {
-        id: 'admin',
-        email: ENV.ADMIN_EMAIL,
-        role: 'ADMIN',
-      };
+    const admin = adminFromRequest(request);
+    if (admin) {
+      request.user = admin;
       return true;
     }
-
-    return super.canActivate(context) as Promise<boolean>;
+    return (await super.canActivate(context)) as boolean;
   }
 }
-

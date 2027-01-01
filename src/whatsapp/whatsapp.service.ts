@@ -60,7 +60,8 @@ export class WhatsappService {
           ? order.items
             .map((item: any, idx: number) => {
               const name = item.product?.name || `Item ${idx + 1}`;
-              return `• ${name} x ${item.quantity} - ৳${item.price * item.quantity}`;
+              const option = item.variant ? ` (${item.variant})` : '';
+              return `• ${name}${option} x ${item.quantity} - ৳${item.price * item.quantity}`;
             })
             .join('\n')
           : '• Order items recorded in dashboard';

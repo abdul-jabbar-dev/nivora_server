@@ -1,8 +1,7 @@
-import { Injectable, CanActivate, ExecutionContext } from '@nestjs/common';
+import { Injectable, CanActivate, ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Role } from '@prisma/client';
 import { ROLES_KEY } from './roles.decorator';
-import { ENV } from '../env';
 
 @Injectable()
 export class RolesGuard implements CanActivate {
@@ -13,16 +12,10 @@ export class RolesGuard implements CanActivate {
       context.getHandler(),
       context.getClass(),
     ]);
-    if (!requiredRoles) {
-      return true;
-    }
+    if (!requiredRoles) return true;
     const { user } = context.switchToHttp().getRequest();
-    if (user?.email === ENV.ADMIN_EMAIL) return true;
-    
-    const isRoleMatched = requiredRoles.some((role) => user?.role === role);
-    if (!isRoleMatched) {
-      const common = require('@nestjs/common');
-      throw new common.ForbiddenException(`Forbidden resource. Your email is '${user?.email}' and your role is '${user?.role}'`);
+    if (!requiredRoles.some((role) => user?.role === role)) {
+      throw new ForbiddenException('You do not have access to this.');
     }
     return true;
   }

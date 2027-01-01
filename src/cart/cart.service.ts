@@ -1,6 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
+const cleanQuantity = (value: unknown) => Math.min(100, Math.max(1, Math.trunc(Number(value)) || 1));
+
 @Injectable()
 export class CartService {
   constructor(private prisma: PrismaService) {}
@@ -41,6 +43,9 @@ export class CartService {
       create: { userId },
     });
 
+    // An empty list comes from a new device: keep what was saved.
+    if (!items.some((item) => item?.productId)) return this.getCart(userId);
+
     // Delete existing items
     await this.prisma.cartItem.deleteMany({
       where: { cartId: cart.id }
@@ -52,7 +57,7 @@ export class CartService {
       if (!item || !item.productId) continue;
       const variantStr = item.variant || '';
       const key = `${item.productId}_${variantStr}`;
-      const qty = Number(item.quantity) || 1;
+      const qty = cleanQuantity(item.quantity);
       if (combinedItems.has(key)) {
         combinedItems.get(key).quantity += qty;
       } else {
@@ -82,6 +87,7 @@ export class CartService {
   }
 
   async addItem(userId: string, productId: string, variant: string | null, quantity: number) {
+    quantity = cleanQuantity(quantity);
     const cart = await this.prisma.cart.upsert({
       where: { userId },
       update: {},
@@ -160,7 +166,7 @@ export class CartService {
     if (item) {
       await this.prisma.cartItem.update({
         where: { id: item.id },
-        data: { quantity }
+        data: { quantity: cleanQuantity(quantity) }
       });
     }
 

@@ -35,6 +35,12 @@ describe('WhatsappWebhookController & WhatsappWebhookService', () => {
     return res;
   };
 
+  // Every call must be signed once the app secret is set.
+  const sign = (req: any, payload: unknown) => {
+    req.rawBody = Buffer.from(JSON.stringify(payload));
+    return 'sha256=' + crypto.createHmac('sha256', mockAppSecret).update(req.rawBody).digest('hex');
+  };
+
   describe('GET /webhooks/whatsapp (Verification)', () => {
     it('should return 200 and raw challenge for valid verification token and mode', () => {
       const res = createMockResponse();
@@ -133,7 +139,7 @@ describe('WhatsappWebhookController & WhatsappWebhookService', () => {
         ],
       };
 
-      controller.handleWebhook(req, res, payload);
+      controller.handleWebhook(req, res, payload, sign(req, payload));
 
       expect(res.status).toHaveBeenCalledWith(HttpStatus.OK);
       expect(res.send).toHaveBeenCalledWith('EVENT_RECEIVED');
@@ -148,7 +154,7 @@ describe('WhatsappWebhookController & WhatsappWebhookService', () => {
         entry: [],
       };
 
-      controller.handleWebhook(req, res, payload);
+      controller.handleWebhook(req, res, payload, sign(req, payload));
 
       expect(res.status).toHaveBeenCalledWith(HttpStatus.NOT_FOUND);
       expect(res.statusCode).toBe(404);

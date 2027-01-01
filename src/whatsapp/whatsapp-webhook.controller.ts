@@ -73,8 +73,8 @@ export class WhatsappWebhookController {
     @Body() body: any,
     @Headers('x-hub-signature-256') signature?: string,
   ) {
-    // 1. Signature Verification (if header provided and App Secret is configured)
-    if (signature && ENV.WHATSAPP.APP_SECRET) {
+    // 1. Once the App Secret is set, every call must carry a valid signature
+    if (ENV.WHATSAPP.APP_SECRET) {
       const rawBody = (req as any).rawBody;
       const isValid = this.webhookService.verifySignature(rawBody || body, signature);
       if (!isValid) {

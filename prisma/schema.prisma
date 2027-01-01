@@ -135,6 +135,7 @@ model OrderItem {
   productId String
   quantity  Int
   price     Float
+  variant   String?
   
   order     Order   @relation(fields: [orderId], references: [id])
   product   Product @relation(fields: [productId], references: [id])
@@ -262,4 +263,10 @@ model SiteSetting {
   bkashNumber           String?
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
+}
+
+model NewsletterSubscriber {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  createdAt DateTime @default(now())
 }

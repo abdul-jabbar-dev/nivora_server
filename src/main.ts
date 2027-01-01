@@ -5,17 +5,19 @@ import { join } from 'path';
 import { ENV } from './env';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { bodyParser: false });
+  // Behind the host's proxy: take the visitor's address from it.
+  app.getHttpAdapter().getInstance().set('trust proxy', 1);
 
   app.use(
     express.json({
-      limit: '50mb',
+      limit: '2mb',
       verify: (req: any, _res: any, buf: Buffer) => {
         req.rawBody = buf;
       },
     }),
   );
-  app.use(express.urlencoded({ limit: '50mb', extended: true }));
+  app.use(express.urlencoded({ limit: '2mb', extended: true }));
 
   app.enableCors({
     origin: [

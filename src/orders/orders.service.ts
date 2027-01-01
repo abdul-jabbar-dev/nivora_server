@@ -1,4 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { OrderStatus, Prisma } from '@prisma/client';
+import { readOrder, SHIPPING_FEE } from './order-input';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { WhatsappService } from '../whatsapp/whatsapp.service.js';
 
@@ -9,74 +11,45 @@ export class OrdersService {
     private whatsappService: WhatsappService,
   ) {}
 
-  async create(userId: string, createOrderDto: any) {
+  async create(userId: string, body: any) {
+    const { items, details } = readOrder(body);
     const order = await this.prisma.$transaction(async (tx) => {
-      const productIds = createOrderDto.items.map((item: any) => item.productId);
-      const products = await tx.product.findMany({
-        where: { id: { in: productIds } }
-      });
+      const wanted = new Map<string, number>();
+      for (const item of items) wanted.set(item.productId, (wanted.get(item.productId) || 0) + item.quantity);
 
-      const productMap = new Map(products.map(p => [p.id, p]));
-      
-      let calculatedSubtotal = 0;
-      
-      for (const item of createOrderDto.items) {
-        const product = productMap.get(item.productId);
-        if (!product) {
-          throw new Error(`Product ${item.productId} not found`);
-        }
-        if (product.stock < item.quantity) {
-          throw new Error(`Insufficient stock for product ${product.name}. Available: ${product.stock}`);
-        }
-        
-        const itemPrice = product.offerPrice ?? product.price;
-        calculatedSubtotal += itemPrice * item.quantity;
-      }
-      
-      // Calculate shipping based on the method
-      const shipping = createOrderDto.shippingMethod === 'sameday' ? 70 : 130;
-      const finalTotal = calculatedSubtotal + shipping;
+      const products = await tx.product.findMany({ where: { id: { in: [...wanted.keys()] } } });
+      const byId = new Map(products.map((p) => [p.id, p]));
 
-      // Deduct inventory
-      for (const item of createOrderDto.items) {
-        await tx.product.update({
-          where: { id: item.productId },
-          data: { stock: { decrement: item.quantity } }
+      // Sorted, so that two orders never lock the same rows in opposite order.
+      for (const [id, quantity] of [...wanted].sort()) {
+        const product = byId.get(id);
+        if (!product || product.visibleStatus === 'not show' || product.status === 'upcoming') {
+          throw new BadRequestException('A product in your cart is no longer available');
+        }
+        // Check and take in one step, so the last item cannot be sold twice.
+        const taken = await tx.product.updateMany({
+          where: { id, stock: { gte: quantity } },
+          data: { stock: { decrement: quantity } },
         });
+        if (!taken.count) throw new BadRequestException(`Not enough stock for ${product.name}`);
       }
 
-      // Create the order
+      const priceOf = (id: string) => byId.get(id)!.offerPrice || byId.get(id)!.price;
+      const subtotal = items.reduce((sum, i) => sum + priceOf(i.productId) * i.quantity, 0);
+      const settings = await tx.siteSetting.findFirst();
+      const free = settings && settings.freeShippingThreshold > 0 && subtotal >= settings.freeShippingThreshold;
+      const shipping = free ? 0 : SHIPPING_FEE[details.shippingMethod as keyof typeof SHIPPING_FEE];
+
       const createdOrder = await tx.order.create({
         data: {
           userId,
-          total: finalTotal,
-          address: createOrderDto.address,
-          city: createOrderDto.city,
-          zip: createOrderDto.zip,
-          landmark: createOrderDto.landmark,
-          phoneNumber: createOrderDto.phoneNumber,
-          paymentMethod: createOrderDto.paymentMethod,
-          shippingMethod: createOrderDto.shippingMethod,
-          bkashNumber: createOrderDto.bkashNumber,
-          trxId: createOrderDto.trxId,
-          items: {
-            create: createOrderDto.items.map((item: any) => ({
-              productId: item.productId,
-              quantity: item.quantity,
-              price: productMap.get(item.productId)!.offerPrice ?? productMap.get(item.productId)!.price,
-            })),
-          },
-          statusHistory: {
-            create: {
-              status: 'PENDING',
-              note: 'Order placed'
-            }
-          }
+          total: subtotal + shipping,
+          ...details,
+          items: { create: items.map((i) => ({ ...i, price: priceOf(i.productId) })) },
+          statusHistory: { create: { status: 'PENDING', note: 'Order placed' } },
         },
         include: {
-          items: {
-            include: { product: true },
-          },
+          items: { include: { product: true } },
           statusHistory: true,
           user: true,
         },
@@ -84,11 +57,7 @@ export class OrdersService {
 
       // Clear the user's cart
       const cart = await tx.cart.findUnique({ where: { userId } });
-      if (cart) {
-        await tx.cartItem.deleteMany({
-          where: { cartId: cart.id }
-        });
-      }
+      if (cart) await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
 
       return createdOrder;
     });
@@ -227,58 +196,51 @@ export class OrdersService {
   }
 
   async updateOrderStatus(id: string, status: any, note?: string) {
-    const order = await this.prisma.order.findUnique({ where: { id } });
-    if (!order) throw new NotFoundException('Order not found');
-
-    return this.prisma.order.update({
-      where: { id },
-      data: { 
-        status,
-        statusHistory: {
-          create: {
-            status,
-            note
-          }
-        }
-      },
-      include: { statusHistory: true }
+    if (!Object.values(OrderStatus).includes(status)) throw new BadRequestException('Unknown order status');
+    return this.prisma.$transaction(async (tx) => {
+      // A cancelled order has given its stock back, so it stays cancelled.
+      const changed = await tx.order.updateMany({ where: { id, status: { not: 'CANCELLED' } }, data: { status } });
+      if (!changed.count) await this.refuse(tx, { id }, 'A cancelled order cannot be changed');
+      await tx.orderStatusHistory.create({ data: { orderId: id, status, note } });
+      if (status === 'CANCELLED') await this.restock(tx, id);
+      return tx.order.findUnique({ where: { id }, include: { statusHistory: true } });
     });
   }
 
   async cancelOrder(id: string, userId: string) {
-    const order = await this.prisma.order.findFirst({
-      where: { id, userId }
-    });
-    
-    if (!order) throw new NotFoundException('Order not found');
-    
-    if (order.status !== 'PENDING') {
-      throw new Error('Only pending orders can be cancelled');
-    }
-    
-    return this.prisma.order.update({
-      where: { id },
-      data: { 
-        status: 'CANCELLED',
-        statusHistory: {
-          create: {
-            status: 'CANCELLED',
-            note: 'Cancelled by customer'
-          }
-        }
-      }
+    return this.prisma.$transaction(async (tx) => {
+      const changed = await tx.order.updateMany({
+        where: { id, userId, status: 'PENDING' },
+        data: { status: 'CANCELLED' },
+      });
+      if (!changed.count) await this.refuse(tx, { id, userId }, 'Only pending orders can be cancelled');
+      await tx.orderStatusHistory.create({ data: { orderId: id, status: 'CANCELLED', note: 'Cancelled by customer' } });
+      await this.restock(tx, id);
+      return tx.order.findUnique({ where: { id } });
     });
   }
 
   async deleteOrder(id: string) {
-    const order = await this.prisma.order.findUnique({ where: { id } });
-    if (!order) throw new NotFoundException('Order not found');
-
     return this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({ where: { id } });
+      if (!order) throw new NotFoundException('Order not found');
+      // Goods that never left the shop go back on the shelf.
+      if (order.status === 'PENDING' || order.status === 'PROCESSING') await this.restock(tx, id);
       await tx.orderItem.deleteMany({ where: { orderId: id } });
       await tx.orderStatusHistory.deleteMany({ where: { orderId: id } });
       return tx.order.delete({ where: { id } });
     });
   }
-}
 
+  private async refuse(tx: Prisma.TransactionClient, where: { id: string; userId?: string }, reason: string): Promise<never> {
+    if (!(await tx.order.findFirst({ where }))) throw new NotFoundException('Order not found');
+    throw new BadRequestException(reason);
+  }
+
+  private async restock(tx: Prisma.TransactionClient, orderId: string) {
+    const items = await tx.orderItem.findMany({ where: { orderId }, orderBy: { productId: 'asc' } });
+    for (const item of items) {
+      await tx.product.update({ where: { id: item.productId }, data: { stock: { increment: item.quantity } } });
+    }
+  }
+}
