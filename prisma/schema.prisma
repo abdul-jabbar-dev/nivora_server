@@ -260,6 +260,21 @@ model SiteSetting {
   whatsapp              String?
   address               String?
   bkashNumber           String?
+  whatsappManual        Boolean  @default(false)
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
+}
+
+// The shop's own WhatsApp Cloud API keys, typed in the admin dashboard. Apart from SiteSetting, which anybody may read.
+model WhatsappConfig {
+  id                String   @id @default(uuid())
+  enabled           Boolean  @default(false)
+  phoneNumberId     String?
+  businessAccountId String?
+  accessToken       String?
+  appSecret         String?
+  verifyToken       String?
+  adminNumber       String?
+  templateName      String?
+  updatedAt         DateTime @updatedAt
 }

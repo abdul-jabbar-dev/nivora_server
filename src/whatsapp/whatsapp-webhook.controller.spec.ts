@@ -3,7 +3,8 @@ import { HttpStatus } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { WhatsappWebhookController } from './whatsapp-webhook.controller.js';
 import { WhatsappWebhookService } from './whatsapp-webhook.service.js';
-import { ENV } from '../env.js';
+import { WhatsappConfigService } from './whatsapp-config.service.js';
+import { WhatsappService } from './whatsapp.service.js';
 
 describe('WhatsappWebhookController & WhatsappWebhookService', () => {
   let controller: WhatsappWebhookController;
@@ -12,12 +13,24 @@ describe('WhatsappWebhookController & WhatsappWebhookService', () => {
   const mockVerifyToken = 'test_verify_token_123';
   const mockAppSecret = 'test_secret_abc123';
 
-  beforeEach(() => {
-    ENV.WHATSAPP.VERIFY_TOKEN = mockVerifyToken;
-    ENV.WHATSAPP.APP_SECRET = mockAppSecret;
+  let site: any, row: any, config: WhatsappConfigService;
+  const prisma: any = {
+    siteSetting: { findFirst: async () => site },
+    whatsappConfig: {
+      findFirst: async () => row,
+      create: async ({ data }: any) => (row = { id: '1', ...data }),
+      update: async ({ data }: any) => (row = { ...row, ...data }),
+    },
+  };
+  const sign = (b: Buffer) => 'sha256=' + crypto.createHmac('sha256', mockAppSecret).update(b).digest('hex');
+  const event = { object: 'whatsapp_business_account', entry: [] };
 
+  beforeEach(() => {
+    site = { whatsappManual: false };
+    row = { id: '1', enabled: true, verifyToken: mockVerifyToken, appSecret: mockAppSecret, accessToken: 't', phoneNumberId: 'p', adminNumber: '8801' };
+    config = new WhatsappConfigService(prisma);
     service = new WhatsappWebhookService();
-    controller = new WhatsappWebhookController(service);
+    controller = new WhatsappWebhookController(service, config);
   });
 
   const createMockResponse = () => {
@@ -36,7 +49,7 @@ describe('WhatsappWebhookController & WhatsappWebhookService', () => {
   };
 
   describe('GET /webhooks/whatsapp (Verification)', () => {
-    it('should return 200 and raw challenge for valid verification token and mode', () => {
+    it('should return 200 and raw challenge for valid verification token and mode', async () => {
       const res = createMockResponse();
       const query = {
         'hub.mode': 'subscribe',
@@ -44,7 +57,7 @@ describe('WhatsappWebhookController & WhatsappWebhookService', () => {
         'hub.challenge': '1158201444',
       };
 
-      controller.verifyWebhook(query, res);
+      await controller.verifyWebhook(query, res);
 
       expect(res.status).toHaveBeenCalledWith(HttpStatus.OK);
       expect(res.send).toHaveBeenCalledWith('1158201444');
@@ -52,7 +65,7 @@ describe('WhatsappWebhookController & WhatsappWebhookService', () => {
       expect(res.body).toBe('1158201444');
     });
 
-    it('should handle nested hub object query parameters from extended query parsers', () => {
+    it('should handle nested hub object query parameters from extended query parsers', async () => {
       const res = createMockResponse();
       const query = {
         hub: {
@@ -62,13 +75,13 @@ describe('WhatsappWebhookController & WhatsappWebhookService', () => {
         },
       };
 
-      controller.verifyWebhook(query, res);
+      await controller.verifyWebhook(query, res);
 
       expect(res.status).toHaveBeenCalledWith(HttpStatus.OK);
       expect(res.send).toHaveBeenCalledWith('99887766');
     });
 
-    it('should return 403 Forbidden when verify token does not match', () => {
+    it('should return 403 Forbidden when verify token does not match', async () => {
       const res = createMockResponse();
       const query = {
         'hub.mode': 'subscribe',
@@ -76,13 +89,13 @@ describe('WhatsappWebhookController & WhatsappWebhookService', () => {
         'hub.challenge': '1158201444',
       };
 
-      controller.verifyWebhook(query, res);
+      await controller.verifyWebhook(query, res);
 
       expect(res.status).toHaveBeenCalledWith(HttpStatus.FORBIDDEN);
       expect(res.statusCode).toBe(403);
     });
 
-    it('should return 403 Forbidden when hub.mode is not subscribe', () => {
+    it('should return 403 Forbidden when hub.mode is not subscribe', async () => {
       const res = createMockResponse();
       const query = {
         'hub.mode': 'unsubscribe',
@@ -90,16 +103,17 @@ describe('WhatsappWebhookController & WhatsappWebhookService', () => {
         'hub.challenge': '1158201444',
       };
 
-      controller.verifyWebhook(query, res);
+      await controller.verifyWebhook(query, res);
 
       expect(res.status).toHaveBeenCalledWith(HttpStatus.FORBIDDEN);
     });
   });
 
   describe('POST /webhooks/whatsapp (Event Ingestion)', () => {
-    it('should return 200 and EVENT_RECEIVED for valid whatsapp_business_account payload', () => {
+    it('should return 200 and EVENT_RECEIVED for valid whatsapp_business_account payload', async () => {
       const res = createMockResponse();
-      const req: any = {};
+      const rawBody = Buffer.from('x');
+      const req: any = { rawBody };
       const processSpy = vi.spyOn(service, 'processWebhookEvent');
 
       const payload = {
@@ -133,28 +147,28 @@ describe('WhatsappWebhookController & WhatsappWebhookService', () => {
         ],
       };
 
-      controller.handleWebhook(req, res, payload);
+      await controller.handleWebhook(req, res, payload, sign(rawBody));
 
       expect(res.status).toHaveBeenCalledWith(HttpStatus.OK);
       expect(res.send).toHaveBeenCalledWith('EVENT_RECEIVED');
       expect(processSpy).toBeDefined();
     });
 
-    it('should return 404 Not Found for malformed or unknown object payload', () => {
+    it('should return 404 Not Found for malformed or unknown object payload', async () => {
       const res = createMockResponse();
-      const req: any = {};
+      const req: any = { rawBody: Buffer.from('x') };
       const payload = {
         object: 'page',
         entry: [],
       };
 
-      controller.handleWebhook(req, res, payload);
+      await controller.handleWebhook(req, res, payload, sign(req.rawBody));
 
       expect(res.status).toHaveBeenCalledWith(HttpStatus.NOT_FOUND);
       expect(res.statusCode).toBe(404);
     });
 
-    it('should verify valid HMAC SHA256 signature when header is present', () => {
+    it('should verify valid HMAC SHA256 signature when header is present', async () => {
       const res = createMockResponse();
       const payload = {
         object: 'whatsapp_business_account',
@@ -167,13 +181,13 @@ describe('WhatsappWebhookController & WhatsappWebhookService', () => {
 
       const req: any = { rawBody };
 
-      controller.handleWebhook(req, res, payload, signature);
+      await controller.handleWebhook(req, res, payload, signature);
 
       expect(res.status).toHaveBeenCalledWith(HttpStatus.OK);
       expect(res.send).toHaveBeenCalledWith('EVENT_RECEIVED');
     });
 
-    it('should reject with 401 Unauthorized when signature does not match', () => {
+    it('should reject with 401 Unauthorized when signature does not match', async () => {
       const res = createMockResponse();
       const payload = {
         object: 'whatsapp_business_account',
@@ -184,7 +198,7 @@ describe('WhatsappWebhookController & WhatsappWebhookService', () => {
 
       const req: any = { rawBody };
 
-      controller.handleWebhook(req, res, payload, invalidSignature);
+      await controller.handleWebhook(req, res, payload, invalidSignature);
 
       expect(res.status).toHaveBeenCalledWith(HttpStatus.UNAUTHORIZED);
       expect(res.statusCode).toBe(401);
@@ -225,6 +239,43 @@ describe('WhatsappWebhookController & WhatsappWebhookService', () => {
       };
 
       expect(() => service.processWebhookEvent(statusPayload)).not.toThrow();
+    });
+  });
+
+  describe('keys from the dashboard, and sending by hand', () => {
+    const post = async (signature?: string) => {
+      const res = createMockResponse();
+      await controller.handleWebhook({ rawBody: Buffer.from(JSON.stringify(event)) } as any, res, event, signature);
+      return res.statusCode;
+    };
+
+    it('refuses an unsigned event, and takes none without an app secret', async () => {
+      expect(await post()).toBe(401);
+      row.appSecret = null;
+      expect(await post(sign(Buffer.from(JSON.stringify(event))))).toBe(401);
+    });
+
+    it('is off when not connected, and when the shop sends by hand', async () => {
+      const signature = sign(Buffer.from(JSON.stringify(event)));
+      site.whatsappManual = true;
+      expect(await post(signature)).toBe(404);
+      const fetched = vi.spyOn(globalThis, 'fetch');
+      await new WhatsappService(config).sendOrderNotification({ id: 'abc', items: [] });
+      expect(fetched).not.toHaveBeenCalled();
+      fetched.mockRestore();
+      site.whatsappManual = false;
+      row = null;
+      expect(await post(signature)).toBe(404);
+    });
+
+    it('stores what the admin types and never gives a secret back', async () => {
+      row = null;
+      await expect(config.save({ enabled: true })).rejects.toThrow('access token');
+      const view: any = await config.save({ enabled: true, phoneNumberId: 'p', accessToken: 'SECRET', adminNumber: '8801', appSecret: 'S2' });
+      expect(view.hasAccessToken).toBe(true);
+      expect(JSON.stringify(view)).not.toMatch(/SECRET|S2/);
+      await config.save({ accessToken: '' });
+      expect(row.accessToken).toBe('SECRET');
     });
   });
 });

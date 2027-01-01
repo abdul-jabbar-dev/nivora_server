@@ -15,15 +15,4 @@ export const ENV = {
   SUPABASE_BUCKET: process.env.SUPABASE_BUCKET || 'products',
   ADMIN_EMAIL: process.env.ADMIN_EMAIL || 'admin@gmail.com',
   ADMIN_SECRET: process.env.ADMIN_SECRET || 'admin_secret_12345',
-  WHATSAPP: {
-    API_URL: process.env.WHATSAPP_API_URL || 'https://graph.facebook.com/v25.0',
-    PHONE_NUMBER_ID: process.env.WHATSAPP_PHONE_NUMBER_ID || '',
-    BUSINESS_ACCOUNT_ID: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || '',
-    APP_ID: process.env.WHATSAPP_APP_ID || '',
-    APP_SECRET: process.env.WHATSAPP_APP_SECRET || '',
-    ACCESS_TOKEN: process.env.WHATSAPP_ACCESS_TOKEN || '',
-    ADMIN_NUMBER: process.env.WHATSAPP_ADMIN_NUMBER || '',
-    TEMPLATE_NAME: process.env.WHATSAPP_TEMPLATE_NAME || 'jaspers_market_order_confirmation_v1',
-    VERIFY_TOKEN: process.env.WHATSAPP_VERIFY_TOKEN || '',
-  },
 };

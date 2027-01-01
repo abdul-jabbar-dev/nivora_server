@@ -1,9 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ENV } from '../env.js';
+import { WhatsappConfigService } from './whatsapp-config.service.js';
+
+const API_URL = 'https://graph.facebook.com/v25.0';
+type Keys = { accessToken: string; phoneNumberId: string; adminNumber: string; templateName: string | null };
 
 @Injectable()
 export class WhatsappService {
   private readonly logger = new Logger(WhatsappService.name);
+
+  constructor(private readonly config: WhatsappConfigService) {}
 
   /**
    * Send WhatsApp notification when a new order is placed.
@@ -11,16 +16,9 @@ export class WhatsappService {
    * and an itemized text summary.
    */
   async sendOrderNotification(order: any): Promise<void> {
-    const adminNumber = ENV.WHATSAPP.ADMIN_NUMBER?.replace(/[^0-9]/g, '');
-    const accessToken = ENV.WHATSAPP.ACCESS_TOKEN;
-    const phoneNumberId = ENV.WHATSAPP.PHONE_NUMBER_ID;
-
-    if (!accessToken || !phoneNumberId || !adminNumber) {
-      this.logger.warn(
-        'WhatsApp credentials or admin number not fully configured. Skipping notification.',
-      );
-      return;
-    }
+    const keys = (await this.config.active()) as Keys | null;
+    if (!keys) return; // not connected, or the shop sends by hand
+    const adminNumber = keys.adminNumber.replace(/[^0-9]/g, '');
 
     const customerName =
       [order.user?.firstName, order.user?.lastName].filter(Boolean).join(' ') ||
@@ -40,9 +38,9 @@ export class WhatsappService {
 
     // 1. Send Template message
     try {
-      await this.sendTemplateMessage({
+      await this.sendTemplateMessage(keys, {
         to: adminNumber,
-        templateName: ENV.WHATSAPP.TEMPLATE_NAME,
+        templateName: keys.templateName || 'jaspers_market_order_confirmation_v1',
         parameters: [customerName, orderRef, orderDate],
       });
       this.logger.log(`WhatsApp template notification sent for order ${order.id}`);
@@ -101,7 +99,7 @@ ${itemsList}
 💰 *Total Amount:* ৳${order.total}
 ━━━━━━━━━━━━━━━━━━`;
 
-      await this.sendTextMessage(adminNumber, textMessage);
+      await this.sendTextMessage(keys, adminNumber, textMessage);
       this.logger.log(`WhatsApp detailed text summary sent for order ${order.id}`);
     } catch (err: any) {
       // Detailed text message might fail if 24h conversation window is closed, which is expected by Meta policy
@@ -114,13 +112,13 @@ ${itemsList}
   /**
    * Low-level method to send a template message
    */
-  async sendTemplateMessage(options: {
+  async sendTemplateMessage(keys: Keys, options: {
     to: string;
     templateName: string;
     parameters: string[];
     languageCode?: string;
   }): Promise<any> {
-    const url = `${ENV.WHATSAPP.API_URL}/${ENV.WHATSAPP.PHONE_NUMBER_ID}/messages`;
+    const url = `${API_URL}/${keys.phoneNumberId}/messages`;
 
     const bodyParameters = options.parameters.map((param) => ({
       type: 'text',
@@ -146,7 +144,7 @@ ${itemsList}
     const res = await fetch(url, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${ENV.WHATSAPP.ACCESS_TOKEN}`,
+        Authorization: `Bearer ${keys.accessToken}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(payload),
@@ -163,8 +161,8 @@ ${itemsList}
   /**
    * Low-level method to send a free-form text message
    */
-  async sendTextMessage(to: string, text: string): Promise<any> {
-    const url = `${ENV.WHATSAPP.API_URL}/${ENV.WHATSAPP.PHONE_NUMBER_ID}/messages`;
+  async sendTextMessage(keys: Keys, to: string, text: string): Promise<any> {
+    const url = `${API_URL}/${keys.phoneNumberId}/messages`;
 
     const payload = {
       messaging_product: 'whatsapp',
@@ -176,7 +174,7 @@ ${itemsList}
     const res = await fetch(url, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${ENV.WHATSAPP.ACCESS_TOKEN}`,
+        Authorization: `Bearer ${keys.accessToken}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(payload),

@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as crypto from 'crypto';
-import { ENV } from '../env.js';
 
 @Injectable()
 export class WhatsappWebhookService {
@@ -9,12 +8,9 @@ export class WhatsappWebhookService {
   /**
    * Verify X-Hub-Signature-256 header using the Meta App Secret.
    */
-  verifySignature(rawBody: Buffer | string | undefined, signatureHeader: string | undefined): boolean {
-    const appSecret = ENV.WHATSAPP.APP_SECRET;
-    if (!appSecret) {
-      this.logger.warn('WhatsApp App Secret not configured; skipping signature verification.');
-      return true;
-    }
+  verifySignature(rawBody: Buffer | string | undefined, signatureHeader: string | undefined, appSecret: string | null): boolean {
+    // Without the secret nobody can be told from Meta, so nothing is taken.
+    if (!appSecret) return false;
 
     if (!signatureHeader) {
       this.logger.warn('No X-Hub-Signature-256 header present on incoming webhook request.');

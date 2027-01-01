@@ -11,21 +11,24 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { ENV } from '../env.js';
+import { WhatsappConfigService } from './whatsapp-config.service.js';
 import { WhatsappWebhookService } from './whatsapp-webhook.service.js';
 
 @Controller('webhooks/whatsapp')
 export class WhatsappWebhookController {
   private readonly logger = new Logger(WhatsappWebhookController.name);
 
-  constructor(private readonly webhookService: WhatsappWebhookService) {}
+  constructor(
+    private readonly webhookService: WhatsappWebhookService,
+    private readonly config: WhatsappConfigService,
+  ) {}
 
   /**
    * Meta Webhook Verification (GET /webhooks/whatsapp)
    * Handles hub.mode, hub.verify_token, and hub.challenge
    */
   @Get()
-  verifyWebhook(
+  async verifyWebhook(
     @Query() query: Record<string, any>,
     @Res() res: Response,
   ) {
@@ -40,13 +43,9 @@ export class WhatsappWebhookController {
       query['hub_challenge'] ||
       (query.hub as any)?.challenge;
 
-    const expectedToken =
-      ENV.WHATSAPP.VERIFY_TOKEN || process.env.WHATSAPP_VERIFY_TOKEN;
-
-    if (!expectedToken) {
-      this.logger.error('WHATSAPP_VERIFY_TOKEN is not configured in environment');
-      return res.status(HttpStatus.INTERNAL_SERVER_ERROR).send('Server verification token not configured');
-    }
+    const keys = await this.config.active();
+    if (!keys?.verifyToken) return res.status(HttpStatus.NOT_FOUND).send('Not Found');
+    const expectedToken = keys.verifyToken;
 
     const isMatch = mode === 'subscribe' && token === expectedToken;
 
@@ -67,20 +66,20 @@ export class WhatsappWebhookController {
    * Receives incoming messages and status changes
    */
   @Post()
-  handleWebhook(
+  async handleWebhook(
     @Req() req: Request,
     @Res() res: Response,
     @Body() body: any,
     @Headers('x-hub-signature-256') signature?: string,
   ) {
-    // 1. Signature Verification (if header provided and App Secret is configured)
-    if (signature && ENV.WHATSAPP.APP_SECRET) {
-      const rawBody = (req as any).rawBody;
-      const isValid = this.webhookService.verifySignature(rawBody || body, signature);
-      if (!isValid) {
-        this.logger.warn('Incoming webhook rejected due to invalid X-Hub-Signature-256');
-        return res.status(HttpStatus.UNAUTHORIZED).send('Invalid webhook signature');
-      }
+    const keys = await this.config.active();
+    if (!keys) return res.status(HttpStatus.NOT_FOUND).send('Not Found');
+
+    // 1. Only what Meta signed with this shop's app secret
+    const rawBody = (req as any).rawBody;
+    if (!this.webhookService.verifySignature(rawBody || body, signature, keys.appSecret)) {
+      this.logger.warn('Incoming webhook rejected: missing or invalid X-Hub-Signature-256');
+      return res.status(HttpStatus.UNAUTHORIZED).send('Invalid webhook signature');
     }
 
     // 2. Validate standard WhatsApp payload structure
