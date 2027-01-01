@@ -257,3 +257,14 @@ test('newsletter: saves an address once and lists it for the admin', async () =>
   const list = await call('GET', '/newsletter', { headers: ADMIN });
   assert.deepEqual(list.body.map((s) => s.email), ['fan@test.local']);
 });
+
+test('discounts: an expired offer is over', async () => {
+  const old = await makeProduct({ offerPrice: 50, discountExpiryDate: '2020-01-01T00:00:00.000Z' });
+  const live = await makeProduct({ offerPrice: 50, discountExpiryDate: '2999-01-01T00:00:00.000Z' });
+  assert.equal((await call('GET', `/products/${old.slug}`)).body.offerPrice, null);
+  assert.equal((await call('GET', `/products/${live.slug}`)).body.offerPrice, 50);
+  const list = JSON.stringify((await call('GET', '/products?filter=discount&limit=100')).body);
+  assert.ok(list.includes(live.id) && !list.includes(old.id));
+  const res = await call('POST', '/orders', { headers: userToken().headers, body: orderBody([{ productId: old.id, quantity: 1 }]) });
+  assert.equal(res.body.total, 230);
+});

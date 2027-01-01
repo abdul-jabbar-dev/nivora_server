@@ -89,6 +89,7 @@ export class ProductsService {
       where.isNew = true;
     } else if (filter === 'discount') {
       where.offerPrice = { not: null, gt: 0 };
+      where.AND = [...(where.AND || []), { OR: [{ discountExpiryDate: null }, { discountExpiryDate: { gt: new Date() } }] }];
     } else if (filter === 'upcoming') {
       where.status = 'upcoming';
     }

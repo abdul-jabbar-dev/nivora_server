@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { OrderStatus, Prisma } from '@prisma/client';
+import { liveOffer } from '../products/price';
 import { readOrder, SHIPPING_FEE } from './order-input';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { WhatsappService } from '../whatsapp/whatsapp.service.js';
@@ -34,7 +35,7 @@ export class OrdersService {
         if (!taken.count) throw new BadRequestException(`Not enough stock for ${product.name}`);
       }
 
-      const priceOf = (id: string) => byId.get(id)!.offerPrice || byId.get(id)!.price;
+      const priceOf = (id: string) => liveOffer(byId.get(id)!) ?? byId.get(id)!.price;
       const subtotal = items.reduce((sum, i) => sum + priceOf(i.productId) * i.quantity, 0);
       const settings = await tx.siteSetting.findFirst();
       const free = settings && settings.freeShippingThreshold > 0 && subtotal >= settings.freeShippingThreshold;
